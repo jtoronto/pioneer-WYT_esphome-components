@@ -354,6 +354,8 @@ class WytClimate : public climate::Climate, public PollingComponent, public uart
   void set_display(bool enable_display) { this->enable_display_ = enable_display; }
 
  protected:
+  void log_properties_(const char *operation);
+
   // The current state of the climate device
   uint8_t raw_state_[WYT_QUERY_RESPONSE_SIZE];
   StateResponse state_;

@@ -41,27 +41,17 @@ void WytClimate::setup() {
   this->current_temperature = this->get_temperature();
 
   this->set_supported_custom_fan_modes({"Medium-Low", "Medium-High", "Turbo"});
-  if (this->fan_mode.has_value()) {
-    const auto *fan_log = climate::climate_fan_mode_to_string(this->fan_mode.value());
-    ESP_LOGD(TAG, "Performing initial setup with properties: mode=%s, action=%s, fan_mode=%s, custom_fan_mode=%s, swing_mode=%s, target_temperature=%.1f, current_temperature=%.1f",
-             climate::climate_mode_to_string(this->mode),
-             climate::climate_action_to_string(this->action),
-             fan_log,
-             this->has_custom_fan_mode() ? this->get_custom_fan_mode().c_str() : "none",
-             climate::climate_swing_mode_to_string(this->swing_mode),
-             this->target_temperature,
-             this->current_temperature);
-  } else {
-    ESP_LOGD(TAG, "Performing initial setup with properties: mode=%s, action=%s, fan_mode=%s, custom_fan_mode=%s, swing_mode=%s, target_temperature=%.1f, current_temperature=%.1f",
-             climate::climate_mode_to_string(this->mode),
-             climate::climate_action_to_string(this->action),
-             "none",
-             this->has_custom_fan_mode() ? this->get_custom_fan_mode().c_str() : "none",
-             climate::climate_swing_mode_to_string(this->swing_mode),
-             this->target_temperature,
-             this->current_temperature);
-  }
+  this->log_properties_("Performing initial setup");
+}
 
+void WytClimate::log_properties_(const char *operation) {
+  ESP_LOGD(TAG, "%s with properties: mode=%s, action=%s, fan_mode=%s, custom_fan_mode=%s, swing_mode=%s, target_temperature=%.1f, current_temperature=%.1f",
+           operation, LOG_STR_ARG(climate::climate_mode_to_string(this->mode)),
+           LOG_STR_ARG(climate::climate_action_to_string(this->action)),
+           this->fan_mode.has_value() ? LOG_STR_ARG(climate::climate_fan_mode_to_string(*this->fan_mode)) : "none",
+           this->has_custom_fan_mode() ? this->get_custom_fan_mode().c_str() : "none",
+           LOG_STR_ARG(climate::climate_swing_mode_to_string(this->swing_mode)),
+           this->target_temperature, this->current_temperature);
 }
 
 bool WytClimate::query_state_(bool read_only) {
@@ -107,7 +97,8 @@ bool WytClimate::query_state_(bool read_only) {
     this->raw_state_[i] = buf_state_[i];
   }
   if (state_changed) {
-    ESP_LOGI(TAG, "Response: %s", format_hex_pretty(buf_state_, WYT_QUERY_RESPONSE_SIZE).c_str());  // FIXME: Cleanup
+    char hex[format_hex_pretty_size(WYT_QUERY_RESPONSE_SIZE)];
+    ESP_LOGI(TAG, "Response: %s", format_hex_pretty_to(hex, buf_state_, WYT_QUERY_RESPONSE_SIZE));
   }
 
   uint8_t checksum = this->raw_state_[WYT_QUERY_RESPONSE_SIZE - 1];
@@ -220,8 +211,8 @@ void WytClimate::reconcile_mode_() {
   climate::ClimateMode actual_mode = this->get_mode();
   if (this->mode != actual_mode) {
     ESP_LOGW(TAG, "Mode mismatch: local=%s, AC=%s. Correcting to AC state.",
-             climate::climate_mode_to_string(this->mode),
-             climate::climate_mode_to_string(actual_mode));
+             LOG_STR_ARG(climate::climate_mode_to_string(this->mode)),
+             LOG_STR_ARG(climate::climate_mode_to_string(actual_mode)));
     this->mode = actual_mode;
     this->action = this->get_action();
     this->publish_state();
@@ -282,26 +273,7 @@ void WytClimate::refresh() {
   this->validate_target_temperature();
   this->switch_to_setpoint_temperature_();
 
-    if (this->fan_mode.has_value()) {
-   const auto *fan_log = climate::climate_fan_mode_to_string(this->fan_mode.value());
-   ESP_LOGD(TAG, "Sending command with properties: mode=%s, action=%s, fan_mode=%s, custom_fan_mode=%s, swing_mode=%s, target_temperature=%.1f, current_temperature=%.1f",
-     climate::climate_mode_to_string(this->mode),
-     climate::climate_action_to_string(this->action),
-     fan_log,
-     this->has_custom_fan_mode() ? this->get_custom_fan_mode().c_str() : "none",
-     climate::climate_swing_mode_to_string(this->swing_mode),
-     this->target_temperature,
-     this->current_temperature);
-    } else {
-   ESP_LOGD(TAG, "Sending command with properties: mode=%s, action=%s, fan_mode=%s, custom_fan_mode=%s, swing_mode=%s, target_temperature=%.1f, current_temperature=%.1f",
-     climate::climate_mode_to_string(this->mode),
-     climate::climate_action_to_string(this->action),
-     "none",
-     this->has_custom_fan_mode() ? this->get_custom_fan_mode().c_str() : "none",
-     climate::climate_swing_mode_to_string(this->swing_mode),
-     this->target_temperature,
-     this->current_temperature);
-    }
+  this->log_properties_("Sending command");
 
   this->send_command(this->command);
 }
@@ -328,11 +300,11 @@ void WytClimate::control(const climate::ClimateCall &call) {
   bool temp_changed = call.get_target_temperature().has_value();
 
   if (mode_changed) {
-    ESP_LOGD(TAG, "Received mode: %s", climate::climate_mode_to_string(*call.get_mode()));
+    ESP_LOGD(TAG, "Received mode: %s", LOG_STR_ARG(climate::climate_mode_to_string(*call.get_mode())));
     this->mode = *call.get_mode();
   }
   if (call.get_fan_mode().has_value()) {
-    ESP_LOGD(TAG, "Received fan mode: %s", climate::climate_fan_mode_to_string(*call.get_fan_mode()));
+    ESP_LOGD(TAG, "Received fan mode: %s", LOG_STR_ARG(climate::climate_fan_mode_to_string(*call.get_fan_mode())));
     this->set_fan_mode_(*call.get_fan_mode());
   }
   if (call.has_custom_fan_mode()) {
@@ -340,7 +312,7 @@ void WytClimate::control(const climate::ClimateCall &call) {
     this->set_custom_fan_mode_(call.get_custom_fan_mode());
   }
   if (call.get_swing_mode().has_value()) {
-    ESP_LOGD(TAG, "Received swing mode: %s", climate::climate_swing_mode_to_string(*call.get_swing_mode()));
+    ESP_LOGD(TAG, "Received swing mode: %s", LOG_STR_ARG(climate::climate_swing_mode_to_string(*call.get_swing_mode())));
     this->swing_mode = *call.get_swing_mode();
   }
   if (temp_changed) {
@@ -417,7 +389,7 @@ climate::ClimateTraits WytClimate::traits() {
 
 void WytClimate::switch_to_action_(climate::ClimateAction action) {
   if (action == this->get_action()) {
-    ESP_LOGI(TAG, "Already showing target action %s", climate::climate_action_to_string(action));
+    ESP_LOGI(TAG, "Already showing target action %s", LOG_STR_ARG(climate::climate_action_to_string(action)));
     return;
   }
   this->action = this->get_action();
@@ -425,14 +397,14 @@ void WytClimate::switch_to_action_(climate::ClimateAction action) {
 
 void WytClimate::switch_to_fan_mode_(climate::ClimateFanMode fan_mode) {
   ESP_LOGD(TAG, "switch_to_fan_mode_(%s), current pioneer_fan_mode=%s",
-           climate::climate_fan_mode_to_string(fan_mode),
-           climate::climate_fan_mode_to_string(this->get_pioneer_fan_mode().value_or(climate::CLIMATE_FAN_AUTO)));
+           LOG_STR_ARG(climate::climate_fan_mode_to_string(fan_mode)),
+           LOG_STR_ARG(climate::climate_fan_mode_to_string(this->get_pioneer_fan_mode().value_or(climate::CLIMATE_FAN_AUTO))));
   if (fan_mode == this->get_pioneer_fan_mode()) {
-    ESP_LOGI(TAG, "Already in target fan mode %s", climate::climate_fan_mode_to_string(fan_mode));
+    ESP_LOGI(TAG, "Already in target fan mode %s", LOG_STR_ARG(climate::climate_fan_mode_to_string(fan_mode)));
     return;
   }
 
-  ESP_LOGD(TAG, "Changing fan speed to %s", climate::climate_fan_mode_to_string(fan_mode));
+  ESP_LOGD(TAG, "Changing fan speed to %s", LOG_STR_ARG(climate::climate_fan_mode_to_string(fan_mode)));
   this->command.mute = false;
   this->command.turbo = false;
   switch (fan_mode) {
@@ -491,7 +463,7 @@ void WytClimate::switch_to_custom_fan_mode_(std::string custom_fan_mode) {
 
 void WytClimate::switch_to_mode_(climate::ClimateMode mode) {
   if (mode == this->get_mode()) {
-    ESP_LOGI(TAG, "Already in target mode %s", climate::climate_mode_to_string(mode));
+    ESP_LOGI(TAG, "Already in target mode %s", LOG_STR_ARG(climate::climate_mode_to_string(mode)));
     return;
   }
 
@@ -526,7 +498,7 @@ void WytClimate::switch_to_mode_(climate::ClimateMode mode) {
 
 void WytClimate::switch_to_swing_mode_(climate::ClimateSwingMode swing_mode) {
   if (swing_mode == this->get_swing_mode()) {
-    ESP_LOGI(TAG, "Already in target swing mode %s", climate::climate_swing_mode_to_string(swing_mode));
+    ESP_LOGI(TAG, "Already in target swing mode %s", LOG_STR_ARG(climate::climate_swing_mode_to_string(swing_mode)));
     return;
   }
 
@@ -664,7 +636,8 @@ SetCommand WytClimate::command_from_response(const StateResponse &response) {
 void WytClimate::send_command(SetCommand &command) {
   command.left_right_flow = static_cast<LeftRightFlow>(static_cast<uint8_t>(command.left_right_flow) | 0x80);
   command.checksum = this->checksum(command);
-  ESP_LOGI(TAG, "Send: %s", format_hex_pretty(command.bytes, WYT_STATE_COMMAND_SIZE).c_str());
+  char hex[format_hex_pretty_size(WYT_STATE_COMMAND_SIZE)];
+  ESP_LOGI(TAG, "Send: %s", format_hex_pretty_to(hex, command.bytes, WYT_STATE_COMMAND_SIZE));
   this->write_array(command.bytes, WYT_STATE_COMMAND_SIZE);
   this->flush();
   this->ignore_next_update_ = true;
@@ -707,7 +680,7 @@ climate::ClimateAction WytClimate::get_action() {
     case climate::CLIMATE_MODE_FAN_ONLY:
       return climate::CLIMATE_ACTION_FAN;
     default:
-      ESP_LOGE(TAG, "Unknown mode: %s", climate::climate_mode_to_string(this->get_mode()));
+      ESP_LOGE(TAG, "Unknown mode: %s", LOG_STR_ARG(climate::climate_mode_to_string(this->get_mode())));
       return climate::CLIMATE_ACTION_OFF;
   }
 }
@@ -727,7 +700,7 @@ climate::ClimateMode WytClimate::get_mode() {
     case Mode::Heat:
       return climate::CLIMATE_MODE_HEAT;
     default:
-      ESP_LOGE(TAG, "Unknown mode: %d", this->state_.mode);
+      ESP_LOGE(TAG, "Unknown mode: %d", static_cast<int>(this->state_.mode));
       return climate::CLIMATE_MODE_OFF;
   }
 }
@@ -741,6 +714,7 @@ optional<std::string> WytClimate::get_pioneer_custom_fan_mode() {
     case FanSpeed::High:
       if (this->state_.turbo)
         return optional<std::string>("Turbo");
+      [[fallthrough]];
     default:
       return optional<std::string>();
   }
